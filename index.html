@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e7490">
+<title>Label Studio Pocket</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1a1d21; --muted:#6b7280; --accent:#0e7490;
+          --line:#e5e7eb; --ok:#059669; --bad:#dc2626; --idle:#9ca3af; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; font:16px/1.4 -apple-system,"SF Pro Text",Helvetica,Arial,sans-serif; background:var(--bg); color:var(--ink);
+         padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
+  header { position:sticky; top:0; z-index:20; background:var(--card); border-bottom:1px solid var(--line);
+           padding:calc(10px + env(safe-area-inset-top)) 16px 10px; display:flex; align-items:center; gap:10px; }
+  header h1 { font-size:17px; margin:0; flex:1; } header h1 span { color:var(--accent); }
+  button { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:12px;
+           padding:11px 14px; min-height:44px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.45; }
+  #pill { display:flex; align-items:center; gap:7px; font-size:14px; padding:8px 12px; min-height:40px; border-radius:999px; background:#f1f5f9; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--idle); } .dot.on { background:var(--ok); } .dot.busy { background:#d97706; }
+  main { max-width:560px; margin:0 auto; padding:14px 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  .muted { color:var(--muted); font-size:13.5px; }
+  .warn { background:#fef3c7; border-color:#fcd34d; }
+  label.f { display:block; font-size:13px; color:var(--muted); margin:8px 0 3px; }
+  input[type=text], input[type=number], input[type=search], select {
+    width:100%; font:inherit; font-size:16px; padding:11px 12px; border:1px solid var(--line); border-radius:12px; background:#fff; color:var(--ink); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .row { display:flex; align-items:center; gap:10px; }
+  .spacer { flex:1; }
+  canvas.prev { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:8px; background:#fff;
+                image-rendering:pixelated; margin:12px 0; }
+  .step { display:flex; align-items:center; gap:6px; }
+  .step button { width:44px; padding:0; font-size:22px; line-height:1; }
+  .step input { width:64px; text-align:center; padding:11px 4px; }
+  #list { list-style:none; margin:10px 0 0; padding:0; }
+  #list li { display:flex; align-items:center; gap:10px; padding:11px 2px; border-top:1px solid #f1f3f5; }
+  #list .n { font-weight:600; } #list .s { font-size:13px; color:var(--muted); }
+  #list .p { font-weight:600; white-space:nowrap; }
+  #list li:active { background:#ecfeff; }
+  details summary { font-weight:600; font-size:15px; cursor:pointer; padding:2px 0; }
+  /* bottom sheet + job bar */
+  #sheetBg { position:fixed; inset:0; background:rgba(15,23,42,.45); z-index:40; display:none; align-items:flex-end; }
+  #sheetBg.show { display:flex; }
+  #sheet { background:var(--card); width:100%; max-width:560px; margin:0 auto; border-radius:20px 20px 0 0;
+           padding:18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  #sheet h3 { margin:0 0 2px; font-size:17px; }
+  #job { position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); z-index:30; display:none;
+         background:var(--ink); color:#fff; border-radius:16px; padding:12px 14px; box-shadow:0 10px 30px rgba(0,0,0,.3); max-width:560px; margin:0 auto; }
+  #job.show { display:block; } #job.bad { background:var(--bad); }
+  #job .t { font-weight:600; } #job .d { font-size:13.5px; opacity:.85; margin-top:2px; }
+  #job button { background:transparent; color:#fff; border-color:rgba(255,255,255,.4); min-height:38px; padding:7px 12px; }
+  progress { width:100%; height:8px; margin-top:8px; accent-color:#22d3ee; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🏷️ <span>Label</span> Studio <small class="muted">D30</small></h1>
+  <button id="pill"><span class="dot" id="dot"></span><span id="pillText">Not connected</span></button>
+</header>
+
+<main>
+  <div class="card warn" id="noBt" style="display:none">
+    <b>This browser cannot reach Bluetooth printers.</b>
+    <div class="muted" style="margin-top:4px">On iPhone, open this page in the free <b>Bluefy</b> browser (App Store).
+      Safari and Chrome on iPhone do not support it. On a Mac or Android phone, use Chrome.</div>
+  </div>
+
+  <!-- quick label -->
+  <div class="card">
+    <h2>Quick label</h2>
+    <label class="f" for="qName">Name</label>
+    <input type="text" id="qName" placeholder="e.g. Cobalt Claw Dragon" autocomplete="off" autocapitalize="words">
+    <div class="two">
+      <div><label class="f" for="qPrice">Price (<span class="cur">AED</span>)</label>
+        <input type="text" id="qPrice" inputmode="decimal" placeholder="optional" autocomplete="off"></div>
+      <div><label class="f" for="qSku">SKU / barcode</label>
+        <input type="text" id="qSku" placeholder="optional" autocomplete="off" autocapitalize="characters"></div>
+    </div>
+    <canvas class="prev" id="qPrev" width="320" height="96"></canvas>
+    <div class="row">
+      <div class="step"><button data-step="-1" data-for="qCopies">−</button>
+        <input type="number" id="qCopies" min="1" max="200" value="1" inputmode="numeric">
+        <button data-step="1" data-for="qCopies">+</button></div>
+      <button class="primary" id="qPrint" style="flex:1">Print</button>
+    </div>
+    <div class="muted" id="qErr" style="color:var(--bad);margin-top:6px"></div>
+  </div>
+
+  <!-- products -->
+  <div class="card">
+    <h2>Products <span class="muted" id="count"></span></h2>
+    <input type="search" id="search" placeholder="Search name or SKU" autocomplete="off">
+    <ul id="list"></ul>
+    <div class="muted" id="listNote" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="btnImport">Import products</button>
+      <span class="muted" id="srcNote"></span>
+    </div>
+    <input type="file" id="file" accept=".csv,.json,text/csv,application/json" hidden>
+  </div>
+
+  <!-- settings -->
+  <div class="card">
+    <details id="setBox"><summary>Settings</summary>
+      <div class="two">
+        <div><label class="f">Label length (mm)</label><select id="s_label_length_mm"><option>30</option><option>40</option><option>50</option></select></div>
+        <div><label class="f">Currency</label><input type="text" id="s_currency"></div>
+        <div><label class="f">Darkness</label><select id="s_print_density"></select></div>
+        <div><label class="f">Speed</label><select id="s_print_speed"><option value="0">Printer default</option><option value="1">1 slowest</option><option>2</option><option>3</option><option>4</option><option value="5">5 fastest</option></select></div>
+        <div><label class="f">Pause between labels (s)</label><input type="number" id="s_gap_delay" step="0.1" min="0" inputmode="decimal"></div>
+        <div><label class="f">Barcode encodes</label><select id="s_barcode_source"><option value="sku">SKU</option><option value="barcode">Barcode field</option></select></div>
+        <div><label class="f">Template</label><select id="s_label_template"><option value="price">Price label</option><option value="name">Name only</option></select></div>
+        <div><label class="f">Bluetooth packet (bytes)</label><select id="s_chunk"><option>60</option><option>100</option><option>180</option></select></div>
+      </div>
+      <p class="muted">Misaligned labels: raise the pause. Printing stalls or garbles: lower the Bluetooth packet size.</p>
+      <div class="row"><button id="btnTest">Print test label</button><button id="btnAll">Show all devices when connecting</button></div>
+    </details>
+  </div>
+</main>
+
+<div id="sheetBg"><div id="sheet">
+  <h3 id="shName"></h3><div class="muted" id="shSub"></div>
+  <canvas class="prev" id="shPrev" width="320" height="96"></canvas>
+  <div class="row">
+    <div class="step"><button data-step="-1" data-for="shCopies">−</button>
+      <input type="number" id="shCopies" min="1" max="200" value="1" inputmode="numeric">
+      <button data-step="1" data-for="shCopies">+</button></div>
+    <button class="primary" id="shPrint" style="flex:1">Print</button>
+  </div>
+  <button id="shClose" style="width:100%;margin-top:10px">Close</button>
+</div></div>
+
+<div id="job"><div class="row"><div style="flex:1"><div class="t" id="jobT"></div><div class="d" id="jobD"></div></div>
+  <button id="jobBtn">Stop</button></div><progress id="jobBar" value="0" max="1"></progress></div>
+
+<!-- ============ core: no DOM, no Bluetooth. Checked against the Mac app's output. ============ -->
+<script id="core">
+const Core = (() => {
+  /* ---- Code 128 (same algorithm and tables as python-barcode, which the Mac app uses) ---- */
+  const CODES = ["11011001100","11001101100","11001100110","10010011000","10010001100","10001001100","10011001000","10011000100","10001100100","11001001000","11001000100","11000100100","10110011100","10011011100","10011001110","10111001100","10011101100","10011100110","11001110010","11001011100","11001001110","11011100100","11001110100","11101101110","11101001100","11100101100","11100100110","11101100100","11100110100","11100110010","11011011000","11011000110","11000110110","10100011000","10001011000","10001000110","10110001000","10001101000","10001100010","11010001000","11000101000","11000100010","10110111000","10110001110","10001101110","10111011000","10111000110","10001110110","11101110110","11010001110","11000101110","11011101000","11011100010","11011101110","11101011000","11101000110","11100010110","11101101000","11101100010","11100011010","11101111010","11001000010","11110001010","10100110000","10100001100","10010110000","10010000110","10000101100","10000100110","10110010000","10110000100","10011010000","10011000010","10000110100","10000110010","11000010010","11001010000","11110111010","11000010100","10001111010","10100111100","10010111100","10010011110","10111100100","10011110100","10011110010","11110100100","11110010100","11110010010","11011011110","11011110110","11110110110","10101111000","10100011110","10001011110","10111101000","10111100010","11110101000","11110100010","10111011110","10111101110","11101011110","11110101110","11010000100","11010010000","11010011100"];
+  const STOP = "11000111010", TO_B = 100, TO_C = 99, START = {B: 104, C: 105};
+  const isDigit = c => c >= "0" && c <= "9";
+  function setB(ch) {
+    const i = ch.charCodeAt(0);
+    if (i < 32 || i > 126) throw new Error(`“${ch}” cannot go in a barcode. Use letters, digits and - . / only.`);
+    return i - 32;
+  }
+  function code128(text) {
+    text = String(text);
+    let set = "C", buf = "";
+    const enc = [START.C];
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (set === "C" && !isDigit(ch)) {
+        enc.push(TO_B); set = "B";
+        if (buf.length === 1) { enc.push(setB(buf)); buf = ""; }
+      } else if (set === "B") {
+        let digits = 0;
+        for (const c of text.slice(i, i + 10)) { if (isDigit(c)) digits++; else break; }
+        if (digits > 3) { enc.push(TO_C); set = "C"; }
+      }
+      if (set === "B") enc.push(setB(ch));
+      else { buf += ch; if (buf.length === 2) { enc.push(+buf); buf = ""; } }
+    }
+    if (buf.length === 1) { enc.push(TO_B); enc.push(setB(buf)); }
+    if (enc[1] === TO_B) enc.splice(0, 2, START.B);        // "start C, switch to B" = "start B"
+    else if (enc[1] === TO_C) enc.splice(0, 2, START.C);
+    let sum = enc[0];
+    for (let i = 1; i < enc.length; i++) sum += i * enc[i];
+    enc.push(sum % 103);
+    return enc.map(n => CODES[n]).join("") + STOP + "11";
+  }
+
+  /* ---- D30 print bytes (same as the Mac app's image_to_payload) ---- */
+  const HEAD_PX = 96;                                       // 12 mm print head
+  const INIT_PACKETS = ["1f1138", "1f11121f1113", "1f1109", "1f1111", "1f1119", "1f1107", "1f110a1f110202"]
+    .map(h => Uint8Array.from(h.match(/../g), b => parseInt(b, 16)));
+  const KEEPALIVE = Uint8Array.of(0x1f, 0x11, 0x09);
+  /* gray: W*H luminance bytes of the label as you read it (W = length, H = 96).
+     The printer wants it turned 90° anticlockwise: 96 dots wide, W rows. */
+  function payload(gray, W, H) {
+    if (H !== HEAD_PX) throw new Error("Label must be 96 dots high");
+    const out = new Uint8Array(14 + 12 * W);
+    out.set([0x1f, 0x11, 0x24, 0x00, 0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, HEAD_PX / 8, 0, W & 0xff, (W >> 8) & 0xff]);
+    let o = 14;
+    for (let row = 0; row < W; row++) {                     // row of the rotated image
+      const srcX = W - 1 - row;
+      for (let byte = 0; byte < 12; byte++) {
+        let b = 0;
+        for (let bit = 0; bit < 8; bit++)
+          if (gray[(byte * 8 + bit) * W + srcX] < 128) b |= 1 << (7 - bit);
+        out[o++] = b;
+      }
+    }
+    return out;
+  }
+  function prefs(s) {                                       // density / speed, sent before each label
+    const out = [], d = parseInt(s.print_density) || 0, sp = parseInt(s.print_speed) || 0;
+    if (d >= 1 && d <= 15) out.push(0x1b, 0x4e, 0x04, d);
+    if (sp >= 1 && sp <= 5) out.push(0x1b, 0x4e, 0x0d, sp);
+    return Uint8Array.from(out);
+  }
+  function formatPrice(v) {
+    if (v === null || v === undefined || String(v).trim() === "") return "";
+    const n = Number(String(v).trim());
+    if (Number.isNaN(n)) return String(v);
+    return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+  }
+
+  /* ---- Loyverse CSV (same column rules as the Mac app) ---- */
+  function parseCSV(text) {
+    text = text.replace(/^﻿/, "");
+    const firstLine = text.split(/\r?\n/, 1)[0];
+    const delim = [",", ";", "\t"].map(d => [d, firstLine.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+    const rows = []; let row = [], cell = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === delim) { row.push(cell); cell = ""; }
+      else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); cell = ""; rows.push(row); row = []; }
+      else cell += c;
+    }
+    if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(r => r.length > 1 || (r[0] || "").trim() !== "");
+  }
+  function parseLoyverse(text) {
+    const rows = parseCSV(text), headers = rows.shift() || [];
+    const low = headers.map(h => (h || "").trim().toLowerCase());
+    const find = (...names) => low.findIndex(h => names.includes(h));
+    const nameC = find("name", "item name", "product name"), skuC = find("sku"), catC = find("category"), barC = find("barcode");
+    const idx = test => low.map((h, i) => test(h) ? i : -1).filter(i => i >= 0);
+    const priceC = idx(h => h.startsWith("price") || h.startsWith("default price"));
+    const stockC = idx(h => h.startsWith("in stock"));
+    const optC = idx(h => ["option 1 value", "option 2 value", "option 3 value"].includes(h));
+    if (nameC < 0 || skuC < 0) throw new Error("Could not find Name and SKU columns. Is this a Loyverse items export?");
+    const out = [], seen = new Set(), get = (r, i) => i < 0 ? "" : (r[i] || "").trim();
+    for (const r of rows) {
+      const name = get(r, nameC), sku = get(r, skuC);
+      if (!name || !sku || seen.has(sku)) continue;
+      seen.add(sku);
+      const opts = optC.map(i => get(r, i)).filter(o => o && o.toLowerCase() !== "default");
+      let price = "";
+      for (const i of priceC) { const v = get(r, i); if (v && !["variable", "0", "0.00"].includes(v.toLowerCase())) { price = v; break; } }
+      let stock = null;
+      for (const i of stockC) { const v = get(r, i); if (v) { const n = Number(v); if (!Number.isNaN(n)) stock = n; break; } }
+      out.push({sku, name: opts.length ? `${name} ${opts.join(" ")}`.trim() : name, price,
+                category: get(r, catC), barcode: get(r, barC), stock});
+    }
+    return out;
+  }
+  return {code128, payload, prefs, formatPrice, parseCSV, parseLoyverse, INIT_PACKETS, KEEPALIVE, HEAD_PX};
+})();
+if (typeof module !== "undefined") module.exports = Core;
+</script>
+
+<script>
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+};
+const DEFAULTS = {label_length_mm: 40, currency: "AED", gap_delay: 1.2, print_density: 10, print_speed: 0,
+                  barcode_source: "sku", label_template: "price", chunk: 100};
+let S = Object.assign({}, DEFAULTS, store.get("d30_settings", {}));
+let catalog = store.get("d30_products", {products: [], source: null, at: null});
+
+/* ---------- label drawing (same layout as the Mac app) ---------- */
+const FONT = '"Arial Rounded MT Bold","Arial Rounded Bold","Arial Bold",Arial,Helvetica,sans-serif';
+const setFont = (c, px) => c.font = `bold ${px}px ${FONT}`;
+function fit(c, text, maxW, start, min) {
+  for (let px = start; px > min; px--) { setFont(c, px); if (c.measureText(text).width <= maxW) return px; }
+  return min;
+}
+function wrap(c, text, maxW) {
+  const lines = []; let cur = "";
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    const t = (cur + " " + w).trim();
+    if (c.measureText(t).width <= maxW) cur = t; else { if (cur) lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+/* Draws onto the canvas and returns {gray, W, H} ready for Core.payload. */
+function drawLabel(canvas, p) {
+  const W = Math.round(S.label_length_mm * 8), H = Core.HEAD_PX;
+  canvas.width = W; canvas.height = H;
+  const c = canvas.getContext("2d", {willReadFrequently: true});
+  c.fillStyle = "#fff"; c.fillRect(0, 0, W, H);
+  c.fillStyle = "#000"; c.textAlign = "center"; c.textBaseline = "middle";
+  const name = (p.name || "").trim();
+  const price = Core.formatPrice(p.price);
+  const code = String((S.barcode_source === "barcode" && p.barcode) ? p.barcode : (p.sku || "")).trim();
+  let template = S.label_template;
+  if (!code && !price) template = "name";                   // nothing but a name: make it a name tag
+
+  if (template === "name") {
+    let px = 12, lines = [name], lh = 14;
+    for (px = 46; px >= 12; px--) {
+      setFont(c, px); lines = wrap(c, name, W - 16); lh = Math.floor(px * 1.12);
+      if (lines.length <= 3 && lines.length * lh <= H - 6 && lines.every(l => c.measureText(l).width <= W - 16)) break;
+    }
+    setFont(c, Math.max(px, 12));
+    let y = (H - lines.length * lh) / 2 + lh / 2;
+    for (const l of lines) { c.fillText(l, W / 2, y); y += lh; }
+  } else {
+    let priceW = 0;
+    if (price) {
+      const pf = fit(c, price, 84, 30, 16); setFont(c, pf); const w1 = Math.floor(c.measureText(price).width);
+      const cf = fit(c, S.currency, 68, 22, 14); setFont(c, cf); const w2 = Math.floor(c.measureText(S.currency).width);
+      priceW = Math.max(w1, w2) + 12;
+      const cx = W - 6 - priceW / 2;
+      setFont(c, pf); c.fillText(price, cx, 46);
+      setFont(c, cf); c.fillText(S.currency, cx, 74);
+    }
+    const leftW = W - 12 - (price ? priceW + 6 : 0);
+    setFont(c, fit(c, name, W - 16, 25, 12)); c.fillText(name, W / 2, 20);
+    if (code) {
+      const pattern = Core.code128(code);
+      const mod = Math.max(1, Math.floor(leftW / pattern.length));
+      let x = 6 + Math.floor((leftW - mod * pattern.length) / 2);
+      for (const bit of pattern) { if (bit === "1") c.fillRect(x, 36, mod, 31); x += mod; }
+      setFont(c, fit(c, code, leftW, 24, 12)); c.fillText(code, 6 + leftW / 2, 81);
+      if (mod * pattern.length > leftW) p._tooLong = true;
+    }
+  }
+  // show exactly what the printer will burn: pure black / white
+  const im = c.getImageData(0, 0, W, H), d = im.data, gray = new Uint8Array(W * H);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+    const g = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 < 128 ? 0 : 255;
+    gray[j] = g; d[i] = d[i + 1] = d[i + 2] = g; d[i + 3] = 255;
+  }
+  c.putImageData(im, 0, 0);
+  return {gray, W, H};
+}
+
+/* ---------- Bluetooth ---------- */
+const SERVICES = [0xff00, 0xfee7, 0x18f0, "e7810a71-73ae-499d-8c15-faa9aef0c3f2", "49535343-fe7d-4ae5-8fa9-9fafd205e455"];
+const WRITE_UUID = "0000ff02-0000-1000-8000-00805f9b34fb";
+const BT = {device: null, char: null, busy: false, showAll: false};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const connected = () => !!(BT.device && BT.device.gatt && BT.device.gatt.connected && BT.char);
+
+async function pickDevice() {
+  const opts = BT.showAll ? {acceptAllDevices: true, optionalServices: SERVICES}
+                          : {filters: [{namePrefix: "D30"}, {namePrefix: "d30"}], optionalServices: SERVICES};
+  const dev = await navigator.bluetooth.requestDevice(opts);
+  if (BT.device && BT.device !== dev) { try { BT.device.gatt.disconnect(); } catch {} }
+  BT.device = dev; BT.char = null;
+  dev.addEventListener("gattserverdisconnected", () => { BT.char = null; paintStatus(); });
+  store.set("d30_last_name", dev.name || "D30");
+}
+async function openLink() {
+  const server = await BT.device.gatt.connect();
+  let ch = null;
+  try { ch = await (await server.getPrimaryService(0xff00)).getCharacteristic(0xff02); } catch {}
+  if (!ch) {
+    for (const svc of await server.getPrimaryServices()) {
+      for (const c of await svc.getCharacteristics()) {
+        if (c.uuid === WRITE_UUID) { ch = c; break; }
+        if (!ch && (c.properties.write || c.properties.writeWithoutResponse)) ch = c;
+      }
+      if (ch && ch.uuid === WRITE_UUID) break;
+    }
+  }
+  if (!ch) { try { server.disconnect(); } catch {} throw new Error("That device is not a D30 (no print channel found)"); }
+  BT.char = ch;
+}
+/* Before every print: reuse the link, or silently reconnect to the printer picked
+   earlier in this visit. Only the very first print of a visit shows the device list
+   (browsers insist a person picks the device once). */
+async function ensureConnected(allowPick) {
+  if (connected()) return false;
+  if (!navigator.bluetooth) throw new Error("This browser has no Bluetooth. On iPhone, open this page in Bluefy.");
+  if (!BT.device && navigator.bluetooth.getDevices) {       // Chrome remembers; Bluefy may not
+    try { const known = (await navigator.bluetooth.getDevices()).find(d => (d.name || "").toLowerCase().includes("d30"));
+          if (known) { BT.device = known; known.addEventListener("gattserverdisconnected", () => { BT.char = null; paintStatus(); }); } } catch {}
+  }
+  let err;
+  if (BT.device) {
+    for (let n = 0; n < 2; n++) {
+      try { await openLink(); return true; } catch (e) { err = e; await sleep(800); }
+    }
+  }
+  if (!allowPick) throw new Error(`Could not reach the D30. Is it on? (${err ? err.message : "no printer chosen"})`);
+  await pickDevice();
+  await openLink();
+  return true;
+}
+async function write(bytes) {
+  const ch = BT.char;
+  if (!ch) throw new Error("printer not connected");
+  const size = Math.max(20, parseInt(S.chunk) || 100);
+  for (let i = 0; i < bytes.length; i += size) {
+    const part = bytes.subarray(i, i + size);
+    // acknowledged writes: the printer confirms every packet, so long jobs cannot outrun it
+    if (ch.writeValueWithResponse) await ch.writeValueWithResponse(part); else await ch.writeValue(part);
+  }
+}
+setInterval(async () => {          // the D30 drops idle links after about 30 s
+  if (connected() && !BT.busy && document.visibilityState === "visible") { try { await write(Core.KEEPALIVE); } catch {} }
+}, 25000);
+
+/* ---------- print job ---------- */
+const job = {active: false, cancel: false, total: 0, done: 0};
+function paintJob(title, detail, bad) {
+  $("#job").classList.add("show"); $("#job").classList.toggle("bad", !!bad);
+  $("#jobT").textContent = title; $("#jobD").textContent = detail || "";
+  $("#jobBar").style.display = job.active && job.total ? "" : "none";
+  $("#jobBar").max = job.total || 1; $("#jobBar").value = job.done;
+  $("#jobBtn").textContent = job.active ? "Stop" : "OK";
+}
+function paintStatus() {
+  const on = connected();
+  $("#dot").className = "dot" + (BT.busy ? " busy" : on ? " on" : "");
+  $("#pillText").textContent = BT.busy && !on ? "Connecting…" : on ? (BT.device.name || "D30")
+    : BT.device ? "Reconnects on print" : "Not connected";
+}
+/* labels: [{product, copies}] */
+async function printLabels(labels) {
+  if (job.active) return;
+  const canvas = document.createElement("canvas"), queue = [];
+  try {
+    for (const {product, copies} of labels) {
+      const {gray, W, H} = drawLabel(canvas, product);
+      const bytes = Core.payload(gray, W, H);
+      for (let i = 0; i < Math.max(1, Math.min(200, copies | 0)); i++) queue.push({bytes, name: product.name});
+    }
+  } catch (e) { return paintJob("Cannot print this label", e.message, true); }
+
+  Object.assign(job, {active: true, cancel: false, total: queue.length, done: 0});
+  BT.busy = true; paintStatus();
+  const extra = Core.prefs(S);
+  try {
+    if (!connected()) paintJob("Connecting to the D30…", BT.device ? "Printing starts by itself." : "Pick your D30 in the list.");
+    await ensureConnected(true);
+    paintStatus();
+    for (const item of queue) {
+      if (job.cancel) break;
+      paintJob(`Printing ${job.done + 1} of ${job.total}`, item.name);
+      for (let attempt = 1; ; attempt++) {
+        try {
+          // every label is a complete job (init + image): the printer re-aligns to each sticker
+          for (const pkt of Core.INIT_PACKETS) await write(pkt);
+          if (extra.length) await write(extra);
+          await write(item.bytes);
+          break;
+        } catch (e) {
+          if (attempt >= 3 || job.cancel) throw e;
+          paintJob("Connection lost, reconnecting…", item.name);
+          await sleep(1500);
+          await ensureConnected(false);
+        }
+      }
+      job.done++;
+      await sleep((parseFloat(S.gap_delay) || 0) * 1000);
+    }
+    job.active = false;
+    paintJob(job.cancel ? `Stopped after ${job.done} of ${job.total}` : `Done: ${job.done} label${job.done === 1 ? "" : "s"} printed`, "");
+    if (!job.cancel) setTimeout(() => { if (!job.active) $("#job").classList.remove("show"); }, 2500);
+  } catch (e) {
+    job.active = false;
+    const picked = e && (e.name === "NotFoundError" || /cancel/i.test(e.message || ""));
+    paintJob(picked ? "No printer chosen" : `Stopped after ${job.done} of ${job.total}`,
+             picked ? "Tap Print again and pick the D30." : (e.message || String(e)), true);
+  }
+  BT.busy = false; paintStatus();
+}
+$("#jobBtn").onclick = () => { if (job.active) { job.cancel = true; $("#jobBtn").textContent = "Stopping…"; } else $("#job").classList.remove("show"); };
+$("#pill").onclick = async () => {
+  if (job.active) return;
+  if (connected()) { if (confirm("Disconnect the printer?")) { try { BT.device.gatt.disconnect(); } catch {} BT.char = null; paintStatus(); } return; }
+  BT.busy = true; paintStatus();
+  try { await ensureConnected(true); }
+  catch (e) { if (e.name !== "NotFoundError") paintJob("Could not connect", e.message, true); }
+  BT.busy = false; paintStatus();
+};
+
+/* ---------- quick label ---------- */
+const quick = () => ({name: $("#qName").value.trim(), price: $("#qPrice").value.trim(), sku: $("#qSku").value.trim(), barcode: ""});
+function paintQuick() {
+  const p = quick(), shown = Object.assign({}, p, {name: p.name || "Product name"});
+  $("#qErr").textContent = "";
+  try { drawLabel($("#qPrev"), shown); if (shown._tooLong) $("#qErr").textContent = "That SKU is too long to fit as a barcode on this label."; }
+  catch (e) { $("#qErr").textContent = e.message; }
+  $("#qPrint").disabled = !p.name || !!$("#qErr").textContent;
+}
+["#qName", "#qPrice", "#qSku"].forEach(id => $(id).addEventListener("input", paintQuick));
+$("#qPrint").onclick = () => printLabels([{product: quick(), copies: +$("#qCopies").value || 1}]);
+document.addEventListener("click", e => {
+  const b = e.target.closest("button[data-step]"); if (!b) return;
+  const inp = $("#" + b.dataset.for); inp.value = Math.max(1, Math.min(200, (+inp.value || 1) + +b.dataset.step));
+});
+
+/* ---------- products ---------- */
+const MAX_ROWS = 60;
+let shownList = [], sheetProduct = null;
+const esc = s => (s ?? "").toString().replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+function paintList() {
+  const q = $("#search").value.trim().toLowerCase(), all = catalog.products || [];
+  const hits = all.filter(p => !q || p.name.toLowerCase().includes(q) || String(p.sku).toLowerCase().includes(q) || String(p.barcode || "").includes(q))
+                  .sort((a, b) => a.name.localeCompare(b.name));
+  shownList = hits.slice(0, MAX_ROWS);
+  $("#list").innerHTML = shownList.map((p, i) =>
+    `<li data-i="${i}"><div style="flex:1;min-width:0"><div class="n">${esc(p.name)}</div><div class="s">${p.no_code ? "No barcode" : "SKU " + esc(p.sku)}${p.category ? " · " + esc(p.category) : ""}</div></div>
+     <div class="p">${p.price ? esc(Core.formatPrice(p.price)) + " " + esc(S.currency) : ""}</div></li>`).join("");
+  $("#count").textContent = all.length ? `(${all.length})` : "";
+  $("#listNote").textContent = !all.length ? "No products on this phone yet. Import your Loyverse export (CSV), or the products.json from the Mac app."
+    : !hits.length ? "Nothing matches." : hits.length > MAX_ROWS ? `Showing ${MAX_ROWS} of ${hits.length}. Type to narrow down.` : "";
+  $("#srcNote").textContent = catalog.source ? `${catalog.source} · ${catalog.at || ""}` : "";
+}
+$("#search").addEventListener("input", paintList);
+$("#list").addEventListener("click", e => {
+  const li = e.target.closest("li"); if (!li) return;
+  const p = shownList[+li.dataset.i];
+  sheetProduct = Object.assign({}, p, p.no_code ? {sku: ""} : {});
+  $("#shName").textContent = p.name;
+  $("#shSub").textContent = (p.no_code ? "No barcode" : "SKU " + p.sku) + (p.price ? ` · ${Core.formatPrice(p.price)} ${S.currency}` : "");
+  $("#shCopies").value = 1;
+  try { drawLabel($("#shPrev"), sheetProduct); $("#shPrint").disabled = false; }
+  catch (err) { $("#shSub").textContent = err.message; $("#shPrint").disabled = true; }
+  $("#sheetBg").classList.add("show");
+});
+const closeSheet = () => $("#sheetBg").classList.remove("show");
+$("#shClose").onclick = closeSheet;
+$("#sheetBg").addEventListener("click", e => { if (e.target.id === "sheetBg") closeSheet(); });
+$("#shPrint").onclick = () => { const copies = +$("#shCopies").value || 1; closeSheet(); printLabels([{product: sheetProduct, copies}]); };
+
+$("#btnImport").onclick = () => $("#file").click();
+$("#file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = "";
+  try {
+    const text = await f.text();
+    let products;
+    if (text.trim().startsWith("{") || text.trim().startsWith("[")) {      // products.json from the Mac app
+      const j = JSON.parse(text); products = Array.isArray(j) ? j : j.products;
+      if (!Array.isArray(products) || !products.every(p => p && p.name && p.sku)) throw new Error("That JSON is not a product list");
+    } else products = Core.parseLoyverse(text);
+    if (!products.length) throw new Error("No products found in that file");
+    catalog = {products, source: f.name, at: new Date().toLocaleDateString()};
+    if (!store.set("d30_products", catalog)) throw new Error("The list is too big to keep on this phone");
+    paintList(); paintJob(`Imported ${products.length} products`, f.name); setTimeout(() => { if (!job.active) $("#job").classList.remove("show"); }, 2500);
+  } catch (err) { paintJob("Import failed", err.message, true); }
+};
+
+/* ---------- settings ---------- */
+$("#s_print_density").innerHTML = '<option value="0">Printer default</option>' +
+  Array.from({length: 15}, (_, i) => `<option value="${i + 1}">${i + 1}${i === 0 ? " lightest" : i === 14 ? " darkest" : ""}</option>`).join("");
+const NUMERIC = ["label_length_mm", "gap_delay", "print_density", "print_speed", "chunk"];
+function paintSettings() {
+  Object.keys(DEFAULTS).forEach(k => { $("#s_" + k).value = String(S[k]); });
+  document.querySelectorAll(".cur").forEach(el => el.textContent = S.currency);
+}
+Object.keys(DEFAULTS).forEach(k => $("#s_" + k).addEventListener("change", e => {
+  S[k] = NUMERIC.includes(k) ? parseFloat(e.target.value) || 0 : e.target.value;
+  store.set("d30_settings", S); paintSettings(); paintQuick(); paintList();
+}));
+$("#btnTest").onclick = () => printLabels([{product: {name: "Dubai 3D Printing", sku: "TEST-0001", price: "99"}, copies: 1}]);
+$("#btnAll").onclick = () => { BT.showAll = !BT.showAll; $("#btnAll").textContent = BT.showAll ? "Showing all devices: tap to show only D30" : "Show all devices when connecting"; };
+
+/* ---------- boot ---------- */
+if (!navigator.bluetooth) $("#noBt").style.display = "block";
+paintSettings(); paintQuick(); paintList(); paintStatus();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(paintQuick);
+</script>
+</body>
+</html>
